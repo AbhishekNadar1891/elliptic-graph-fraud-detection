@@ -180,8 +180,8 @@ def plot_per_timestep(preds, y, t, test):
             f1s.append(f1_score(y[m], (p[m] >= th).astype(int), zero_division=0))
         out[k] = dict(zip(map(int, steps), map(float, f1s)))
         plt.plot(list(steps), f1s, marker="o", label=k)
-    plt.axvline(43.5, color="grey", ls="--", lw=1)
-    plt.text(43.7, 0.95, "dark-market\nshutdown", fontsize=8, va="top", color="grey")
+    plt.axvline(42.5, color="grey", ls="--", lw=1)
+    plt.text(42.7, 0.95, "dark-market\nshutdown", fontsize=8, va="top", color="grey")
     plt.ylim(0, 1)
     plt.xlabel("time step (test)")
     plt.ylabel("illicit F1")
@@ -204,8 +204,10 @@ def error_analysis(preds, y, t, test, g):
         "model": best,
         "illicit_in_test": int(illicit.sum()),
         "missed": int(missed.sum()),
-        "missed_share_after_step_43": float((missed & (t > 43)).sum() / max(missed.sum(), 1)),
-        "illicit_share_after_step_43": float((illicit & (t > 43)).sum() / max(illicit.sum(), 1)),
+        "missed_share_from_step_43": float((missed & (t >= 43)).sum() / max(missed.sum(), 1)),
+        "illicit_share_from_step_43": float((illicit & (t >= 43)).sum() / max(illicit.sum(), 1)),
+        "f1_steps_35_42": float(f1_score(y[test & (t < 43)], (p[test & (t < 43)] >= th).astype(int))),
+        "f1_steps_43_49": float(f1_score(y[test & (t >= 43)], (p[test & (t >= 43)] >= th).astype(int))),
         "median_degree_caught": float(np.median(deg[caught])) if caught.any() else None,
         "median_degree_missed": float(np.median(deg[missed])) if missed.any() else None,
         "isolated_share_caught": float((deg[caught] <= 1).mean()) if caught.any() else None,

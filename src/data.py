@@ -41,7 +41,7 @@ def load(data_dir: str | Path) -> EllipticData:
     agg_cols = [f"agg_{i}" for i in range(feats.shape[1] - 2 - N_LOCAL)]
     feats.columns = ["txId", "time_step", *local_cols, *agg_cols]
 
-    df = feats.merge(classes, on="txId", how="left")
+    df = feats.merge(classes, on="txId", how="left").copy()
     df["y"] = df["class"].map({"1": 1, "2": 0, "unknown": -1}).astype(int)
     df = df.drop(columns="class").reset_index(drop=True)
 
