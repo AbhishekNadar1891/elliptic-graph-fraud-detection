@@ -33,6 +33,24 @@ SEEDS = [0, 1, 2]
 OUT = Path("results")
 
 
+CACHE = OUT / "cache"
+
+
+def cached(key, fn):
+    """Store each trained model's outputs so a re-run only trains what is missing."""
+    CACHE.mkdir(parents=True, exist_ok=True)
+    f = CACHE / (key.replace(" ", "_").replace("+", "plus") + ".npz")
+    if f.exists():
+        z = np.load(f)
+        return (z["p"], z["emb"]) if "emb" in z else z["p"]
+    out = fn()
+    if isinstance(out, tuple):
+        np.savez_compressed(f, p=out[0], emb=out[1])
+    else:
+        np.savez_compressed(f, p=out)
+    return out
+
+
 def best_threshold(y, p):
     prec, rec, thr = precision_recall_curve(y, p)
     f1 = 2 * prec * rec / np.clip(prec + rec, 1e-12, None)
@@ -100,8 +118,7 @@ def main(data_dir):
         Xs = sc.transform(X)
         ps, ths = [], []
         for s in SEEDS if kind != "logreg" else [0]:
-            m = tabular(kind, s).fit(Xs[train], y[train])
-            p = m.predict_proba(Xs)[:, 1]
+            p = cached(f"{kind}_{feats}_{s}", lambda: tabular(kind, s).fit(Xs[train], y[train]).predict_proba(Xs)[:, 1])
             ps.append(p)
             ths.append(best_threshold(y[val], p[val]))
         record(f"{name} [{feats}]", feats, ps, ths)
@@ -115,7 +132,7 @@ def main(data_dir):
             x = torch.tensor(StandardScaler().fit(X[train]).transform(X), dtype=torch.float32)
             ps, ths, embs = [], [], []
             for s in SEEDS:
-                p, emb, _ = train_gnn(kind, x, d.graph.edge_index, y_t, tr, va, seed=s)
+                p, emb = cached(f"{kind}_{feats}_{s}", lambda: train_gnn(kind, x, d.graph.edge_index, y_t, tr, va, d.graph.time_step, seed=s)[:2])
                 ps.append(p)
                 ths.append(best_threshold(y[val], p[val]))
                 embs.append(emb)
