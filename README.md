@@ -4,6 +4,8 @@ Do graph neural networks actually beat tabular models for detecting illicit Bitc
 
 **Short answer:** no. A well-configured XGBoost on node features alone was the best model (illicit F1 0.74). GraphSAGE clearly beat GCN (0.60 vs 0.47), but neither caught up with the trees. And every model collapsed after the dark-market shutdown at time step 43 (F1 0.84 → 0.03), so the real problem is concept drift, not model capacity.
 
+**Also on Databricks.** The tabular pipeline is rebuilt in PySpark on Databricks (Delta tables, Spark ML, MLflow) in [`databricks/`](databricks/). It reproduces these results (Spark GBT F1 0.724 vs XGBoost 0.742) and adds a walk-forward retraining experiment: see [finding 7](#findings).
+
 ## Dataset
 
 [Elliptic Bitcoin dataset](https://www.kaggle.com/datasets/ellipticco/elliptic-data-set) (Weber et al., 2019):
@@ -75,9 +77,18 @@ Steps 43–49 contain only 15.6% of the test-set illicit transactions but 47.6% 
 
 **6. Graph position does not separate hits from misses.** Caught and missed illicit transactions have the same median degree (1). Near-isolated nodes are slightly *more* common among the caught (67%) than the missed (55%), which is consistent with graph context adding little here.
 
+**7. Retraining with more data doesn't fix the collapse.** In the [Databricks version](databricks/), the Spark GBT was retrained every 3 steps on all labelled steps before each window (expanding window, threshold fixed):
+
+| Approach | F1, steps 35–42 | F1, steps 43–49 | PR-AUC, steps 43–49 |
+|---|---|---|---|
+| Trained once on steps 1–29 | 0.828 | 0.008 | 0.030 |
+| Retrained every 3 steps | **0.875** | 0.031 | 0.107 |
+
+Retraining helps while the data still looks like the past, but not after the shutdown. PR-AUC stays low there too, so the model ranks the new illicit transactions badly; it isn't only a threshold problem. With an expanding window, the few post-shutdown steps are a tiny share of 40+ steps of training data, so the old patterns dominate.
+
 ## Limitations and next steps
 
-- **Retraining under drift:** sliding-window or periodic retraining and per-period threshold recalibration, measured on steps 43–49.
+- **Retraining under drift:** expanding-window retraining was tested (finding 7) and barely helped after step 43. Next: a sliding window or recency weighting so post-shutdown steps carry more weight, plus per-period threshold recalibration.
 - **Attention over neighbours:** GAT, to weight informative neighbours rather than averaging them.
 - **Richer graphs:** the [Elliptic++](https://github.com/git-disl/EllipticPlusPlus) wallet-address graph, which links transactions through the actors behind them, which is closer to how identity-fraud graphs work.
 - Hyperparameters were set once and not searched. Results could move slightly with tuning, but the ranking and the step-43 collapse are far larger than tuning effects.
@@ -97,6 +108,7 @@ src/data.py            loading, label mapping, temporal train/val/test masks
 src/graph_features.py  label-free structural features (degree, PageRank, components, clustering)
 src/gnn.py             GCN / GraphSAGE model and training loop
 run_experiments.py     all experiments, thresholds, tables, plot, error analysis
+databricks/            PySpark + Spark ML + MLflow version for Databricks (see its README to run it)
 ```
 
 ## Reference
